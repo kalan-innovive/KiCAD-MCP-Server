@@ -6,6 +6,7 @@ from typing import Any, Optional
 
 from skip import Schematic
 from utils.sexpr_format import prettify
+from utils.kicad_version import blank_schematic_template, schematic_format
 
 logger = logging.getLogger("kicad_interface")
 
@@ -29,7 +30,7 @@ class SchematicManager:
                 os.path.dirname(os.path.abspath(__file__)),
                 "..",
                 "templates",
-                "blank.kicad_sch",
+                blank_schematic_template(),
             )
 
             # Determine output path. A caller may pass `path` as either a
@@ -71,12 +72,10 @@ class SchematicManager:
                 schematic_uuid = str(uuid.uuid4())
                 # Write with explicit UTF-8 encoding and Unix line endings for cross-platform compatibility
                 with open(output_path, "w", encoding="utf-8", newline="\n") as f:
-                    # KiCad 10 schematic header (matches what eeschema writes for a
-                    # new file). The older 20250114 token is the KiCad 9 format and
-                    # is stale under KiCad 10 (issue #221).
+                    format_version, generator_version = schematic_format()
                     f.write(
-                        '(kicad_sch (version 20260101) (generator "eeschema")'
-                        ' (generator_version "10.0")\n\n'
+                        f'(kicad_sch (version {format_version}) (generator "eeschema")'
+                        f' (generator_version "{generator_version}")\n\n'
                     )
                     f.write(f"  (uuid {schematic_uuid})\n\n")
                     f.write('  (paper "A4")\n\n')

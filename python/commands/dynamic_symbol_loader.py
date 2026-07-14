@@ -937,6 +937,15 @@ class DynamicSymbolLoader:
         full_lib_id = f"{library_name}:{symbol_name}"
         new_uuid = str(uuid.uuid4())
 
+        # KiCad 10 introduced a new schematic token and moved several symbol
+        # instance fields. Preserve the v10 canonical form when authoring a v10
+        # file, but emit the KiCad 9 representation for 20250114 schematics.
+        with open(schematic_path, "r", encoding="utf-8") as f:
+            schematic_header = f.read(512)
+        version_match = re.search(r"\(version\s+(\d+)\)", schematic_header)
+        schematic_version = int(version_match.group(1)) if version_match else 20260101
+        is_kicad10 = schematic_version >= 20260101
+
         # Snap the symbol origin to the 1.27 mm (50 mil) schematic connection grid.
         # Library pins sit at integer multiples of 1.27 mm from the origin, so once
         # the origin is on-grid every pin lands on-grid too — a prerequisite for
@@ -988,7 +997,7 @@ class DynamicSymbolLoader:
                 return str(n)
             return str(int(f)) if f.is_integer() else str(n)
 
-        def _clean_effects(eff: str) -> str:
+        def _clean_effects(eff: str, hide: bool = False) -> str:
             """Strip legacy hide markers from a lib (effects ...) string.
 
             KiCad 10 records field visibility with a top-level (hide yes) on the
@@ -998,23 +1007,32 @@ class DynamicSymbolLoader:
             """
             eff = re.sub(r"\s*\(hide\s+[^)]*\)", "", eff)
             eff = re.sub(r"\s+hide(?=[\s)])", "", eff)
-            return eff.strip() or "(effects (font (size 1.27 1.27)))"
+            cleaned = eff.strip() or "(effects (font (size 1.27 1.27)))"
+            if hide and not is_kicad10:
+                close_at = cleaned.rfind(")")
+                if close_at != -1:
+                    cleaned = cleaned[:close_at] + " (hide yes)" + cleaned[close_at:]
+            return cleaned
 
         def _property(
             name: str, value: str, px: float, py: float, pa: float, eff: str, hide: bool
         ) -> str:
-            """Build a KiCad-10 (property ...) block.
-
-            Field order: at, [hide yes], show_name no, do_not_autoplace no, effects.
-            """
-            hide_line = "      (hide yes)\n" if hide else ""
+            """Build a property block compatible with the target schematic."""
+            if is_kicad10:
+                hide_line = "      (hide yes)\n" if hide else ""
+                return (
+                    f'    (property "{name}" "{value}"\n'
+                    f"      (at {_fmt(px)} {_fmt(py)} {_fmt(pa)})\n"
+                    f"{hide_line}"
+                    f"      (show_name no)\n"
+                    f"      (do_not_autoplace no)\n"
+                    f"      {_clean_effects(eff)}\n"
+                    f"    )"
+                )
             return (
                 f'    (property "{name}" "{value}"\n'
                 f"      (at {_fmt(px)} {_fmt(py)} {_fmt(pa)})\n"
-                f"{hide_line}"
-                f"      (show_name no)\n"
-                f"      (do_not_autoplace no)\n"
-                f"      {_clean_effects(eff)}\n"
+                f"      {_clean_effects(eff, hide=hide)}\n"
                 f"    )"
             )
 
@@ -1064,11 +1082,16 @@ class DynamicSymbolLoader:
         body = "\n".join(part for part in [properties_str, pins_str, instances_str] if part)
 
         mirror_str = " (mirror y)" if mirror_y else ""
+        instance_flags = (
+            "    (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes)"
+            " (in_pos_files yes) (dnp no)\n"
+            if is_kicad10
+            else "    (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)\n"
+        )
         instance_block = (
             f'  (symbol (lib_id "{full_lib_id}") (at {_fmt(x)} {_fmt(y)} {_fmt(angle)})'
             f"{mirror_str} (unit {unit})\n"
-            "    (body_style 1) (exclude_from_sim no) (in_bom yes) (on_board yes)"
-            " (in_pos_files yes) (dnp no)\n"
+            f"{instance_flags}"
             f'    (uuid "{new_uuid}")\n'
             f"{body}\n"
             "  )"

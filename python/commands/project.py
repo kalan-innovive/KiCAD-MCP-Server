@@ -10,6 +10,7 @@ from typing import Any, Dict, Optional
 
 import pcbnew  # type: ignore
 from utils.kicad_project import write_kicad_pro
+from utils.kicad_version import blank_schematic_template, schematic_format
 
 logger = logging.getLogger("kicad_interface")
 
@@ -73,7 +74,7 @@ class ProjectCommands:
                 os.path.dirname(os.path.abspath(__file__)),
                 "..",
                 "templates",
-                "blank.kicad_sch",
+                blank_schematic_template(),
             )
 
             if os.path.exists(template_sch_path):
@@ -106,12 +107,10 @@ class ProjectCommands:
 
                 schematic_root_uuid = str(uuid_module.uuid4())
                 with open(schematic_path, "w", encoding="utf-8", newline="\n") as f:
-                    # KiCad 10 schematic header (matches what eeschema writes for a
-                    # new file). The older 20250114 token is the KiCad 9 format and
-                    # is stale under KiCad 10 (issue #221).
+                    format_version, generator_version = schematic_format()
                     f.write(
-                        '(kicad_sch (version 20260101) (generator "eeschema")'
-                        ' (generator_version "10.0")\n\n'
+                        f'(kicad_sch (version {format_version}) (generator "eeschema")'
+                        f' (generator_version "{generator_version}")\n\n'
                     )
                     f.write(f"  (uuid {schematic_root_uuid})\n\n")
                     f.write('  (paper "A4")\n\n')

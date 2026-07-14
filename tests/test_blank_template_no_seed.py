@@ -3,7 +3,7 @@ Regression tests for issue #221 (and #243):
 
     create_project / create_schematic seeded new files with _TEMPLATE_* symbols
 
-New projects and schematics must start from a *blank* KiCad 10 file: an empty
+New projects and schematics must start from a blank runtime-compatible file: an empty
 ``lib_symbols`` block and no placed ``_TEMPLATE_*`` symbol instances. The live
 ``add_schematic_component`` tool synthesizes its own ``lib_symbols`` via the
 dynamic loader, so the previously pre-seeded template symbols only leaked into
@@ -49,7 +49,7 @@ SchematicManager = _sch_mod.SchematicManager
 ProjectCommands = _proj_mod.ProjectCommands
 
 
-def _assert_blank(sch_text: str) -> None:
+def _assert_blank(sch_text: str, expected_version: str) -> None:
     assert "_TEMPLATE_" not in sch_text, "new schematic must not seed _TEMPLATE_* symbols"
     # No placed symbol instances at all in a blank schematic.
     assert "(symbol (lib_id" not in sch_text, "new schematic must not place any symbols"
@@ -57,15 +57,13 @@ def _assert_blank(sch_text: str) -> None:
     assert "(lib_symbols" in sch_text
     assert "Device:R" not in sch_text
     assert '(symbol "' not in sch_text, "lib_symbols must be empty"
-    # And it must carry the current KiCad 10 header.
-    assert "(version 20260101)" in sch_text
-    assert "20250114" not in sch_text
+    assert f"(version {expected_version})" in sch_text
 
 
 def test_blank_template_file_is_blank():
     """The bundled blank.kicad_sch template itself is empty and KiCad 10."""
     blank = Path(__file__).parent.parent / "python" / "templates" / "blank.kicad_sch"
-    _assert_blank(blank.read_text(encoding="utf-8"))
+    _assert_blank(blank.read_text(encoding="utf-8"), "20260101")
 
 
 def test_create_schematic_produces_blank_file(tmp_path):
@@ -75,7 +73,7 @@ def test_create_schematic_produces_blank_file(tmp_path):
 
     produced = tmp_path / "fresh.kicad_sch"
     assert produced.exists(), "schematic file was not written"
-    _assert_blank(produced.read_text(encoding="utf-8"))
+    _assert_blank(produced.read_text(encoding="utf-8"), "20250114")
 
 
 def test_create_project_produces_blank_schematic(tmp_path):
@@ -87,4 +85,4 @@ def test_create_project_produces_blank_schematic(tmp_path):
     assert result["success"] is True, result
     produced = tmp_path / "Fresh.kicad_sch"
     assert produced.exists(), f"schematic not found at {produced}"
-    _assert_blank(produced.read_text(encoding="utf-8"))
+    _assert_blank(produced.read_text(encoding="utf-8"), "20250114")

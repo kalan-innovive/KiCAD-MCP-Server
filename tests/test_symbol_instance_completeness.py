@@ -41,9 +41,13 @@ EMPTY_SCH = TEMPLATES_DIR / "empty.kicad_sch"
 
 
 def _project(tmp_path: Path, project_stem: str = "myproj") -> Path:
-    """Create a flat project (one .kicad_sch + matching .kicad_pro) and return the sch."""
+    """Create a flat KiCad 10 project and return its schematic path."""
     sch = tmp_path / f"{project_stem}.kicad_sch"
     shutil.copy(EMPTY_SCH, sch)
+    sch.write_text(
+        sch.read_text(encoding="utf-8").replace("(version 20250114)", "(version 20260101)", 1),
+        encoding="utf-8",
+    )
     (tmp_path / f"{project_stem}.kicad_pro").write_text('{"meta":{"version":1}}', encoding="utf-8")
     return sch
 

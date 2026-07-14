@@ -432,15 +432,24 @@ class SymbolCreator:
 
 
 def _property_block(key: str, value: str, x: float, y: float, visible: bool = True) -> List[str]:
-    hide = "" if visible else "\n      (hide yes)"
-    return [
+    lines = [
         f'    (property "{_esc(key)}" "{_esc(value)}"',
         f"      (at {_fmt(x)} {_fmt(y)} 0)",
         f"      (effects",
         f"        (font (size 1.27 1.27))",
-        f"      ){hide}",
-        f"    )",
     ]
+    if not visible:
+        # KiCad 9 stores property visibility inside the effects block. KiCad 10
+        # also accepts this older representation, so it is the portable form for
+        # project-local libraries shared across both releases.
+        lines.append(f"        (hide yes)")
+    lines.extend(
+        [
+            f"      )",
+            f"    )",
+        ]
+    )
+    return lines
 
 
 def _rect_sym_lines(rect: Dict[str, Any]) -> List[str]:

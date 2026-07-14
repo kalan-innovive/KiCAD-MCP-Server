@@ -33,10 +33,12 @@ def test_create_project_returns_paths_without_mixed_separators():
     (issue #224 reported "C:/.../EspDinIoT\\EspDinIoT.kicad_pro").
     """
     cmds = ProjectCommands()
-    with patch.object(_mod, "pcbnew", MagicMock()), \
-         patch("os.makedirs"), \
-         patch("os.path.exists", return_value=False), \
-         patch("builtins.open", mock_open()):
+    with (
+        patch.object(_mod, "pcbnew", MagicMock()),
+        patch("os.makedirs"),
+        patch("os.path.exists", return_value=False),
+        patch("builtins.open", mock_open()),
+    ):
         result = cmds.create_project(
             {
                 "name": "EspDinIoT",
@@ -56,24 +58,24 @@ def test_create_project_returns_paths_without_mixed_separators():
     assert project["schematicPath"].endswith("EspDinIoT.kicad_sch")
 
 
-def test_create_project_fallback_schematic_uses_kicad10_header():
+def test_create_project_fallback_schematic_uses_runtime_header():
     """
-    Issue #221: when the schematic template is missing, the fallback writer in
-    create_project must emit the KiCad 10 header rather than the stale KiCad 9
-    (20250114) token.
+    The fallback writer must match the loaded KiCad runtime. conftest exposes a
+    KiCad 9 pcbnew stub, so the generated file must use the KiCad 9 token.
     """
     cmds = ProjectCommands()
     m = mock_open()
-    with patch.object(_mod, "pcbnew", MagicMock()), \
-         patch("os.makedirs"), \
-         patch("os.path.exists", return_value=False), \
-         patch("builtins.open", m):
-        result = cmds.create_project(
-            {"name": "EspDinIoT", "path": "C:/tmp/EspDinIoT"}
-        )
+    with (
+        patch.object(_mod, "pcbnew", MagicMock()),
+        patch("os.makedirs"),
+        patch("os.path.exists", return_value=False),
+        patch("builtins.open", m),
+    ):
+        result = cmds.create_project({"name": "EspDinIoT", "path": "C:/tmp/EspDinIoT"})
 
     assert result["success"] is True, result
     written = "".join(call.args[0] for call in m().write.call_args_list)
-    assert "(version 20260101)" in written, written
+    assert "(version 20250114)" in written, written
     assert 'generator "eeschema"' in written
-    assert "20250114" not in written
+    assert 'generator_version "9.0"' in written
+    assert "20260101" not in written
